@@ -2,14 +2,26 @@ from os.path import splitext
 from os.path import isfile
 from os.path import isdir
 from os import listdir
-
+from pathlib import Path
+import subprocess
 import tomlkit
-
 from log import Log
 from file import File
 import argparse
-
 import subprocess
+
+import shutil
+
+def copy_directory_contents(source, destination):
+	Path(destination).mkdir(parents=True, exist_ok=True)
+
+	for item in Path(source).iterdir():
+		target = Path(destination) / item.name
+
+		if item.is_dir():
+			shutil.copytree(item, target, dirs_exist_ok=True)
+		else:
+			shutil.copy2(item, target)
 
 # @brief: Search recursively for png files
 # @retrn: Dictionary of files with png/t3x keys
@@ -67,19 +79,105 @@ def do_convert(file_list, arg):
 	if successful:
 		print("Done.")
 
-def bundleProcess(fields):
-	global root
+def create_love_file(game_directory):
+    temp_dir = Path("temp/romfs")
+    temp_dir.mkdir(parents=True, exist_ok=True)
+
+    output_path = temp_dir / "game"
+
+    archive = shutil.make_archive(
+        str(output_path),
+        "zip",
+        root_dir=game_directory
+    )
+
+    Path(archive).rename(temp_dir / "game.love")
+
+def copy_directory_contents(source, destination):
+    Path(destination).mkdir(parents=True, exist_ok=True)
+
+    for item in Path(source).iterdir():
+        target = Path(destination) / item.name
+
+        if item.is_dir():
+            shutil.copytree(item, target, dirs_exist_ok=True)
+        else:
+            shutil.copy2(item, target)
+
+def bundleProcess(fields, tomlPath):
+	directory = str(Path(__file__).resolve().parent)
+	with open(tomlPath, "r") as file:
+		toml = file.read()
 	for key, data in fields.items():
 		if data['inputValue'] == '':
 			print('Field \''+data['displayName']+'\' Not Defined.')
 			return
 
 	if isfile(fields['projectpath']['inputValue']+"/main.lua"):
-		print("Main.lua exists.")
+		print("<< Main.lua exists. >>")
 	else:
-		print("Project Directory does not contain 'main.lua'.")
+		print("<< Project Directory does not contain 'main.lua'. >>")
 		return
-	print('Running image conversion.')
+
+	print('<< Running image conversion. >>')
 	do_convert(search(fields['projectpath']['inputValue']), {"c": '', "mv": False})
 
-	
+	print('<< Compressing project directory. >>')
+	shutil.rmtree("temp/romfs")
+	Path("temp/romfs").mkdir(parents=True, exist_ok=True)
+	copy_directory_contents(fields['romfspath']['inputValue'], directory+"/temp/romfs")
+	create_love_file(fields['projectpath']['inputValue'])
+
+	print('<< Bundling Project >>')
+	tempRomfsPath = f"{directory}/temp/romfs"
+	smdhPath =f"{directory}/temp/smdh.smdh"
+	o3dsxPath = f"{directory}/output/{fields['projectname']['inputValue']}_{fields['projectversion']['inputValue']}.3dsx"
+
+	print(tempRomfsPath)
+	print(smdhPath)
+	print(o3dsxPath)
+
+	result = subprocess.run([
+		"smdhtool",
+		"--create",
+		fields["projectname"]["inputValue"], # name
+		fields["description"]["inputValue"], # long description
+		fields["projectauthor"]["inputValue"], # author
+		fields["iconpath"]["inputValue"], # icon
+		smdhPath
+		], capture_output=True, text=True)
+	print(result.stderr)
+	print(result.stdout)
+
+	result = subprocess.run([
+		"3dsxtool",
+		fields["elfpath"]["inputValue"], # lovepotion.elf
+		o3dsxPath, # output.3dsx
+		f"--smdh={smdhPath}", # input.elf
+		f"--romfs={tempRomfsPath}"
+		], capture_output=True, text=True)
+
+	print(result.stderr)
+	print(result.stdout)
+	print('<< Done. >>')
+
+	print("<< Updating lovebrew.toml >>")
+	finalToml = tomlkit.parse(toml)
+	finalToml["metadata"]["title"] = fields["projectname"]["inputValue"]
+	finalToml["metadata"]["author"] = fields["projectauthor"]["inputValue"]
+	finalToml["metadata"]["description"] = fields["description"]["inputValue"]
+	finalToml["metadata"]["version"] = fields["projectversion"]["inputValue"]
+
+	# Write data for LP Packager
+	lpPackagerTable = tomlkit.table()
+	lpPackagerTable.add("projectpath", fields["projectpath"]["inputValue"])
+	lpPackagerTable.add("elfpath", fields["elfpath"]["inputValue"])
+	lpPackagerTable.add("romfspath", fields["romfspath"]["inputValue"])
+
+	finalToml["LP_Packager_Data"] = lpPackagerTable
+
+	finalToml = tomlkit.dumps(finalToml)
+
+	Path(tomlPath).write_text(finalToml, encoding="utf-8")
+	print("Done! Find your output 3dsx here:")
+	print(o3dsxPath)

@@ -5,6 +5,8 @@ from tkinter import filedialog as fd
 from tkinter.scrolledtext import ScrolledText
 from PIL import Image
 
+import tomlkit
+
 root = tk.Tk()
 root.title("Lovepotion Packager")
 root.resizable(False, False)
@@ -29,7 +31,7 @@ sections[2].grid(column=0, row = 2, sticky="nsew")
 sections[3].grid(column=0, row = 3, sticky="nsew")
 sections[4].grid(column=0, row = 4, sticky="nsew")
 
-'''fields = {
+fields = {
 	'projectpath':	{'inputValue': '', 'displayName': "Project Path"},
 	'elfpath': {'inputValue': '', 'displayName': ".ELF Binary"},	
 	'romfspath':	{'inputValue': '', 'displayName': "romfs Path"},
@@ -38,16 +40,6 @@ sections[4].grid(column=0, row = 4, sticky="nsew")
 	'projectversion':	{'inputValue': '', 'displayName': "Project Version"},
 	'description':	{'inputValue': '', 'displayName': "Description"},
 	'iconpath':	{'inputValue': '', 'displayName': "Project Icon"},
-}'''
-fields = {
-	'projectpath':	{'inputValue': '/home/user/dogspel/game', 'displayName': "Project Path"},
-	'elfpath': {'inputValue': '/home/user/dogspel/Lovepotion/lovepotion.elf', 'displayName': ".ELF Binary"},	
-	'romfspath':	{'inputValue': '/home/user/dogspel/Lovepotion/romfs', 'displayName': "romfs Path"},
-	'projectname':	{'inputValue': 'The Dogspel', 'displayName': "Project Name"},
-	'projectauthor':	{'inputValue': 'Ghaztly97', 'displayName': "Author Name"},
-	'projectversion':	{'inputValue': '0.0.1', 'displayName': "Project Version"},
-	'description':	{'inputValue': 'Asfghjm', 'displayName': "Description"},
-	'iconpath':	{'inputValue': '/home/user/dogspel/Lovepotion/icon.png', 'displayName': "Project Icon"},
 }
 
 import bundleProcess
@@ -61,45 +53,40 @@ center_y = int(screen_height/2 - window_height / 2)
 # set the position of the window to the center of the screen
 root.geometry(f'{window_width}x{window_height}+{center_x}+{center_y - 25}')
 
-def fileSelect(bundleField, textEntryField, isImage = False):
+def setEntryText(entry, text, lock=False):
+	entry.config(state="normal")
+	entry.delete(0, "end")
+	entry.insert(0, text)
+	if lock:
+		entry.config(state="readonly")
+
+def fileSelect(bundleField, textEntryField, fileType):
 	file_path = 0
-	if isImage:
-		file_path = fd.askopenfilename(
-			title="Select a file",
-			filetypes=[("Images", "*.png *.jpg *.jpeg")]
-		)
-	else:
-		file_path = fd.askopenfilename(
-			title="Select a file",
-			filetypes=[("Elf Binaries", "*.elf")]
-		)
-	if file_path and isImage:
+	file_path = fd.askopenfilename(
+		title="Select a file",
+		filetypes=[(fileType+" files", fileType)]
+	)
+	if file_path and fileType=="*.png":
 		with Image.open(file_path) as img:
 			width, height = img.size	# Returns a (width, height) tuple
 			if width != 48 or height != 48:
 				print("Image must be 48x48 pixels.")
 				return
 
-	textEntryField.config(state="normal")
 	if file_path == '':
-		textEntryField.delete(0, "end")
-		textEntryField.insert(0, "(Select)")
+		setEntryText(textEntryField, "(Select)", True)
 	else:
-		textEntryField.delete(0, "end")
-		textEntryField.insert(0, file_path)
-	textEntryField.config(state="readonly")
+		setEntryText(textEntryField, file_path, True)
 	fields[bundleField]['inputValue'] = file_path
 
 def directorySelect(bundleField, textEntryField):
 	file_path = fd.askdirectory()
-	textEntryField.config(state="normal")
+	
 	if file_path == '':
-		textEntryField.delete(0, "end")
-		textEntryField.insert(0, "(Select)")
+		setEntryText(textEntryField, "(Select)", True)
 	else:
-		textEntryField.delete(0, "end")
-		textEntryField.insert(0, file_path)
-	textEntryField.config(state="readonly")
+		setEntryText(textEntryField, file_path, True)
+
 	fields[bundleField]['inputValue'] = file_path
 
 def setFieldFromTextEntry(bundleField, textEntryField):
@@ -121,13 +108,13 @@ def open_popup():
 # --- Fields ---
 
 # Project Path
-ttk.Label(sections[0], text="Project Path: ").grid(column=0, row=0, sticky="w", padx = 5); 
+ttk.Label(sections[0], text="Project Directory: ").grid(column=0, row=0, sticky="w", padx = 5); 
 projectSelectButton = ttk.Button(sections[0], text='..', command=lambda: directorySelect('projectpath', projectSelectEntry)); projectSelectButton.grid(column=1, row=0, sticky="w");
 projectSelectEntry = ttk.Entry(sections[0], width=30, font=("Arial", 8)); projectSelectEntry.grid(column=2, row=0, padx = 5, sticky='w'); projectSelectEntry.insert(1, "(Select)"); projectSelectEntry.config(state="readonly")
 
 # .ELF Binary
 ttk.Label(sections[0], text=".ELF Binary: ").grid(column=0, row=1, sticky="w", padx = 5); 
-elfSelectButton = ttk.Button(sections[0], text='..', command=lambda: fileSelect('elfpath', elfSelectEntry)); elfSelectButton.grid(column=1, row=1, sticky="w", pady=5); 
+elfSelectButton = ttk.Button(sections[0], text='..', command=lambda: fileSelect('elfpath', elfSelectEntry, "*.elf")); elfSelectButton.grid(column=1, row=1, sticky="w", pady=5); 
 elfSelectEntry = ttk.Entry(sections[0], width=30, font=("Arial", 8)); elfSelectEntry.grid(column=2, row=1, padx = 5, sticky='w'); elfSelectEntry.insert(1, "(Select)"); elfSelectEntry.config(state="readonly")
 
 # ROMFS Path
@@ -165,11 +152,50 @@ descriptionEntry.bind("<FocusOut>", lambda _event: setFieldFromTextEntry('descri
 
 #Project Icon
 ttk.Label(sections[2], text="Project Icon: ").grid(row=0, column=0, sticky="w", padx = 5); 
-iconSelectButton = ttk.Button(sections[2], text='..', command=lambda: fileSelect('iconpath', iconSelectEntry, True)); iconSelectButton.grid(row=0, column=1, sticky="w"); 
+iconSelectButton = ttk.Button(sections[2], text='..', command=lambda: fileSelect('iconpath', iconSelectEntry, "*.png")); iconSelectButton.grid(row=0, column=1, sticky="w"); 
 iconSelectEntry = ttk.Entry(sections[2], width=30, font=("Arial", 8)); iconSelectEntry.grid(column=2, row=0, padx = 5, sticky='w'); iconSelectEntry.insert(1, "(Select)"); iconSelectEntry.config(state="readonly")
 
-ttk.Button(sections[3], text='Load lovebrew.toml').pack()
-ttk.Button(sections[3], text='Bundle!', command=lambda: bundleProcess.bundleProcess(fields) ).pack()
+toml = ""
+def loadToml():
+	global toml
+	content = ""
+	file_path = fd.askopenfilename(
+			title="Select a file",
+			filetypes=[("toml files", "*.toml")]
+		)
+	if not file_path:
+		return
+
+	with open(file_path, "r") as file:
+		content = file.read()
+		toml = file_path
+	doc = tomlkit.parse(content)
+	if doc["metadata"]["title"]:
+		fields["projectname"]["inputValue"] = doc["metadata"]["title"]
+		setEntryText(nameEntry, doc["metadata"]["title"])
+	if doc["metadata"]["author"]:
+		fields["projectauthor"]["inputValue"] = doc["metadata"]["author"]
+		setEntryText(authorEntry, doc["metadata"]["author"])
+	if doc["metadata"]["description"]:
+		fields["description"]["inputValue"] = doc["metadata"]["description"]
+		setEntryText(descriptionEntry, doc["metadata"]["description"])
+	if doc["metadata"]["version"]:
+		fields["projectversion"]["inputValue"] = doc["metadata"]["version"]
+		setEntryText(versionEntry, doc["metadata"]["version"])
+	if doc["LP_Packager_Data"]:
+		if doc["LP_Packager_Data"]["projectpath"]:
+			fields["projectpath"]["inputValue"] = doc["LP_Packager_Data"]["projectpath"]
+			setEntryText(projectSelectEntry, doc["LP_Packager_Data"]["projectpath"], True)
+		if doc["LP_Packager_Data"]["elfpath"]:
+			fields["elfpath"]["inputValue"] = doc["LP_Packager_Data"]["elfpath"]
+			setEntryText(elfSelectEntry, doc["LP_Packager_Data"]["elfpath"], True)
+		if doc["LP_Packager_Data"]["romfspath"]:
+			fields["romfspath"]["inputValue"] = doc["LP_Packager_Data"]["romfspath"]
+			setEntryText(romfsPathSelectEntry, doc["LP_Packager_Data"]["romfspath"], True)
+
+
+ttk.Button(sections[3], text='Load lovebrew.toml', command=loadToml).pack()
+ttk.Button(sections[3], text='Bundle!', command=lambda: bundleProcess.bundleProcess(fields, toml) ).pack()
 
 # text output
 console = ScrolledText(
