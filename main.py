@@ -1,0 +1,206 @@
+import tkinter as tk
+import sys
+from tkinter import ttk
+from tkinter import filedialog as fd
+from tkinter.scrolledtext import ScrolledText
+from PIL import Image
+
+root = tk.Tk()
+root.title("Lovepotion Packager")
+root.resizable(False, False)
+
+window_width = 400
+window_height = 500
+
+# get the screen dimension
+screen_width = root.winfo_screenwidth()
+screen_height = root.winfo_screenheight()
+
+sections = [
+	tk.Frame(root, padx=5, pady=5, relief="solid"),
+	tk.Frame(root, padx=5, pady=5, relief="solid"),
+	tk.Frame(root, padx=5, pady=5, relief="solid"),
+	tk.Frame(root, padx=5, pady=5, relief="solid"),
+	tk.Frame(root, padx=0, pady=5, relief="solid")
+]
+sections[0].grid(column=0, row = 0, sticky="nsew")
+sections[1].grid(column=0, row = 1, sticky="nsew")
+sections[2].grid(column=0, row = 2, sticky="nsew")
+sections[3].grid(column=0, row = 3, sticky="nsew")
+sections[4].grid(column=0, row = 4, sticky="nsew")
+
+'''fields = {
+	'projectpath':	{'inputValue': '', 'displayName': "Project Path"},
+	'elfpath': {'inputValue': '', 'displayName': ".ELF Binary"},	
+	'romfspath':	{'inputValue': '', 'displayName': "romfs Path"},
+	'projectname':	{'inputValue': '', 'displayName': "Project Name"},
+	'projectauthor':	{'inputValue': '', 'displayName': "Author Name"},
+	'projectversion':	{'inputValue': '', 'displayName': "Project Version"},
+	'description':	{'inputValue': '', 'displayName': "Description"},
+	'iconpath':	{'inputValue': '', 'displayName': "Project Icon"},
+}'''
+fields = {
+	'projectpath':	{'inputValue': '/home/user/dogspel/game', 'displayName': "Project Path"},
+	'elfpath': {'inputValue': '/home/user/dogspel/Lovepotion/lovepotion.elf', 'displayName': ".ELF Binary"},	
+	'romfspath':	{'inputValue': '/home/user/dogspel/Lovepotion/romfs', 'displayName': "romfs Path"},
+	'projectname':	{'inputValue': 'The Dogspel', 'displayName': "Project Name"},
+	'projectauthor':	{'inputValue': 'Ghaztly97', 'displayName': "Author Name"},
+	'projectversion':	{'inputValue': '0.0.1', 'displayName': "Project Version"},
+	'description':	{'inputValue': 'Asfghjm', 'displayName': "Description"},
+	'iconpath':	{'inputValue': '/home/user/dogspel/Lovepotion/icon.png', 'displayName': "Project Icon"},
+}
+
+import bundleProcess
+
+
+
+# find the center point
+center_x = int(screen_width/2 - window_width / 2)
+center_y = int(screen_height/2 - window_height / 2)
+
+# set the position of the window to the center of the screen
+root.geometry(f'{window_width}x{window_height}+{center_x}+{center_y - 25}')
+
+def fileSelect(bundleField, textEntryField, isImage = False):
+	file_path = 0
+	if isImage:
+		file_path = fd.askopenfilename(
+			title="Select a file",
+			filetypes=[("Images", "*.png *.jpg *.jpeg")]
+		)
+	else:
+		file_path = fd.askopenfilename(
+			title="Select a file",
+			filetypes=[("Elf Binaries", "*.elf")]
+		)
+	if file_path and isImage:
+		with Image.open(file_path) as img:
+			width, height = img.size	# Returns a (width, height) tuple
+			if width != 48 or height != 48:
+				print("Image must be 48x48 pixels.")
+				return
+
+	textEntryField.config(state="normal")
+	if file_path == '':
+		textEntryField.delete(0, "end")
+		textEntryField.insert(0, "(Select)")
+	else:
+		textEntryField.delete(0, "end")
+		textEntryField.insert(0, file_path)
+	textEntryField.config(state="readonly")
+	fields[bundleField]['inputValue'] = file_path
+
+def directorySelect(bundleField, textEntryField):
+	file_path = fd.askdirectory()
+	textEntryField.config(state="normal")
+	if file_path == '':
+		textEntryField.delete(0, "end")
+		textEntryField.insert(0, "(Select)")
+	else:
+		textEntryField.delete(0, "end")
+		textEntryField.insert(0, file_path)
+	textEntryField.config(state="readonly")
+	fields[bundleField]['inputValue'] = file_path
+
+def setFieldFromTextEntry(bundleField, textEntryField):
+	fields[bundleField]['inputValue'] = textEntryField.get()
+
+def open_popup():
+	popup = tk.Toplevel(root)
+	popup.title("")
+	popup.geometry("300x200")
+
+	tk.Label(popup, text="The romfs folder must be obtained from the\nLovepotion GitHub page, and must correspond\nwith the version of your .ELF binary.").pack(pady=5)
+	tk.Label(popup, text="Get it from:\n/platform/ctr/romfs").pack(pady=20)
+	tk.Button(popup, text="Close", command=popup.destroy).pack()
+
+	popup.transient(root)
+	popup.grab_set()
+	root.wait_window(popup)
+
+# --- Fields ---
+
+# Project Path
+ttk.Label(sections[0], text="Project Path: ").grid(column=0, row=0, sticky="w", padx = 5); 
+projectSelectButton = ttk.Button(sections[0], text='..', command=lambda: directorySelect('projectpath', projectSelectEntry)); projectSelectButton.grid(column=1, row=0, sticky="w");
+projectSelectEntry = ttk.Entry(sections[0], width=30, font=("Arial", 8)); projectSelectEntry.grid(column=2, row=0, padx = 5, sticky='w'); projectSelectEntry.insert(1, "(Select)"); projectSelectEntry.config(state="readonly")
+
+# .ELF Binary
+ttk.Label(sections[0], text=".ELF Binary: ").grid(column=0, row=1, sticky="w", padx = 5); 
+elfSelectButton = ttk.Button(sections[0], text='..', command=lambda: fileSelect('elfpath', elfSelectEntry)); elfSelectButton.grid(column=1, row=1, sticky="w", pady=5); 
+elfSelectEntry = ttk.Entry(sections[0], width=30, font=("Arial", 8)); elfSelectEntry.grid(column=2, row=1, padx = 5, sticky='w'); elfSelectEntry.insert(1, "(Select)"); elfSelectEntry.config(state="readonly")
+
+# ROMFS Path
+ttk.Label(sections[0], text="romfs Path: ").grid(column=0, row=3, sticky="w", padx = 5); 
+romfsPathSelectButton = ttk.Button(sections[0], text='..', command=lambda: directorySelect('romfspath', romfsPathSelectEntry)); romfsPathSelectButton.grid(column=1, row=3, sticky="w"); 
+romfsPathSelectEntry = ttk.Entry(sections[0], width=15, font=("Arial", 8)); romfsPathSelectEntry.grid(column=2, row=3, padx = 5, sticky='w'); romfsPathSelectEntry.insert(1, "(Select)"); romfsPathSelectEntry.config(state="readonly")
+
+# Helper Button
+ttk.Button(sections[0], text='(Help)', command=open_popup).grid(column=2, row=3, sticky="e");
+
+#Project Name 
+ttk.Label(sections[1], text="Project Name: ").grid(column = 0, row = 0, sticky="w", padx = 5); 
+nameEntry = ttk.Entry(sections[1], width=15, font=("Arial", 8)); nameEntry.grid(column=1, row=0, padx = 5, sticky='w')
+nameEntry.bind("<Return>", lambda _event: setFieldFromTextEntry('projectname', nameEntry))
+nameEntry.bind("<FocusOut>", lambda _event: setFieldFromTextEntry('projectname', nameEntry))
+
+#Author Name
+ttk.Label(sections[1], text="Author Name: ").grid(column = 0, row = 1, sticky="w", padx = 5); 
+authorEntry = ttk.Entry(sections[1], width=15, font=("Arial", 8)); authorEntry.grid(column=1, row=1, padx = 5, sticky='w')
+authorEntry.bind("<Return>", lambda _event: setFieldFromTextEntry('projectauthor', authorEntry))
+authorEntry.bind("<FocusOut>", lambda _event: setFieldFromTextEntry('projectauthor', authorEntry))
+
+# Project Version
+ttk.Label(sections[1], text="Project Version: ").grid(column = 0, row = 2, sticky="w", padx = 5); 
+versionEntry = ttk.Entry(sections[1], width=15, font=("Arial", 8)); versionEntry.grid(column=1, row=2, padx = 5, sticky='w')
+versionEntry.bind("<Return>", lambda _event: setFieldFromTextEntry('projectversion', versionEntry))
+versionEntry.bind("<FocusOut>", lambda _event: setFieldFromTextEntry('projectversion', versionEntry))
+
+# Long Description
+ttk.Label(sections[1], text="Description:").grid(column = 0, row = 3, sticky="w", padx = 5); 
+descriptionEntry = ttk.Entry(sections[1], width=40, font=("Arial", 8)); descriptionEntry.grid(column=1, row=3, padx = 5, sticky='w')
+descriptionEntry.bind("<Return>", lambda: setFieldFromTextEntry())
+descriptionEntry.bind("<Return>", lambda _event: setFieldFromTextEntry('description', descriptionEntry))
+descriptionEntry.bind("<FocusOut>", lambda _event: setFieldFromTextEntry('description', descriptionEntry))
+
+#Project Icon
+ttk.Label(sections[2], text="Project Icon: ").grid(row=0, column=0, sticky="w", padx = 5); 
+iconSelectButton = ttk.Button(sections[2], text='..', command=lambda: fileSelect('iconpath', iconSelectEntry, True)); iconSelectButton.grid(row=0, column=1, sticky="w"); 
+iconSelectEntry = ttk.Entry(sections[2], width=30, font=("Arial", 8)); iconSelectEntry.grid(column=2, row=0, padx = 5, sticky='w'); iconSelectEntry.insert(1, "(Select)"); iconSelectEntry.config(state="readonly")
+
+ttk.Button(sections[3], text='Load lovebrew.toml').pack()
+ttk.Button(sections[3], text='Bundle!', command=lambda: bundleProcess.bundleProcess(fields) ).pack()
+
+# text output
+console = ScrolledText(
+		sections[4],
+		bg="white",
+		fg="black",
+		font=("Consolas", 10),
+		state="disabled",
+		height=10,
+		width=48,
+)
+
+class ConsoleRedirector:
+
+	def __init__(self, text_widget):
+		self.text_widget = text_widget
+
+	def write(self, string):
+		self.text_widget.configure(state="normal")
+		self.text_widget.insert(tk.END, string)
+		self.text_widget.see(tk.END)	# Auto-scroll to the bottom
+		self.text_widget.configure(state="disabled")
+
+	def flush(self):
+		pass	# Required for Python's file-like stream interface
+
+# Redirect standard output and errors to the widget
+sys.stdout = ConsoleRedirector(console)
+sys.stderr = ConsoleRedirector(console)
+
+
+console.pack()
+
+root.mainloop()
