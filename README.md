@@ -4,7 +4,8 @@ Instead of having to do the CLI yourself, or going to the Lovebrew Online Bundle
 ![Screenshot of the program](lp_packager_screenshot.png)
 
 # How it works
-- Obtain your lovepotion.elf from any GitHub action from [Lovepotion](https://github.com/lovebrew/lovepotion), and make sure to grab it's accompanying romfs directory (located at 'platform/ctr/romfs' in the code) 
+- Obtain your lovepotion.elf from any GitHub action from [Lovepotion](https://github.com/lovebrew/lovepotion), and make sure to grab it's accompanying romfs directory (located at 'platform/ctr/romfs' in the code)
+- run main.py
 - Simply fill out the fields, and then select "Bundle!"
 - Or, you can load a lovebrew.toml file if you already used it for the online bundler before.
 - The program will then output the final .3dsx executable file, and also a lovebrew.toml file if one wasn't loaded at the start.
