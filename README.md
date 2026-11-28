@@ -1,6 +1,8 @@
 This is a local packager program for Lovepotion on 3DS.
 Instead of having to do the CLI yourself, or going to the Lovebrew Online Bundler, you can package your 3dsx on your local machine.
 
+![Screenshot of the program](lp_packager_screenshot.png)
+
 # How it works
 - Obtain your lovepotion.elf from any GitHub action from [Lovepotion](https://github.com/lovebrew/lovepotion), and make sure to grab it's accompanying romfs directory (located at 'platform/ctr/romfs' in the code) 
 - Simply fill out the fields, and then select "Bundle!"
