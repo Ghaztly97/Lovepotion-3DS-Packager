@@ -25,9 +25,9 @@ class File:
 
 		return True
 
-	def convert(self):
+	def convert(self, tex3dsPath):
 		try:
-			subprocess.call("tex3ds " + self.png() + " -o " + self.t3x(), shell=True)
+			subprocess.call(f"{tex3dsPath} {self.png()}" + " -o " + self.t3x(), shell=True)
 		except subprocess.CalledProcessError:
 			Log.append("Could not convert " + self.png() + ".")
 

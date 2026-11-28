@@ -9,8 +9,41 @@ from log import Log
 from file import File
 import argparse
 import subprocess
+import os
 
 import shutil
+
+def find_tool(tool):
+    # 1. Search PATH
+    found = shutil.which(tool)
+    if found:
+        return found
+
+    # Windows executable extension
+    names = [tool]
+    if os.name == "nt":
+        names.append(tool + ".exe")
+
+    # 2. Search devkitPro
+    devkitpro = str(Path("/devkitPro"))
+
+    if devkitpro:
+        root = Path(devkitpro)
+
+        possible_dirs = [
+            root / "tools" / "bin",
+            root / "msys2" / "usr" / "bin",
+        ]
+
+        for directory in possible_dirs:
+            for name in names:
+                candidate = directory / name
+
+                if candidate.is_file():
+                    return str(candidate)
+
+    # 3. Not found
+    return None
 
 def copy_directory_contents(source, destination):
 	Path(destination).mkdir(parents=True, exist_ok=True)
@@ -46,7 +79,7 @@ def search(path = None, file_list = None):
 
 # @brief: Converts the files from a search
 # This outputs progress
-def do_convert(file_list, arg):
+def do_convert(file_list, arg, tex3dsPath):
 	successful = True
 
 	if file_list is None:
@@ -56,7 +89,7 @@ def do_convert(file_list, arg):
 	for i in range(len(file_list)):
 		if arg["c"] == "":
 			try:
-				if file_list[i].convert():
+				if file_list[i].convert(tex3dsPath):
 				#	print("\x1b[2K\rConverting " + file_list[i].png() + " (" + str(i + 1) + " of " + str(len(file_list)) + ")", end = "", flush=True)
 				
 					if arg["mv"]:
@@ -104,93 +137,117 @@ def copy_directory_contents(source, destination):
 		else:
 			shutil.copy2(item, target)
 
+directory = str(Path(__file__).resolve().parent)
+print(str(Path(f"{directory}/temp/romfs")))
+
+
 def bundleProcess(fields, tomlPath):
-	if (shutil.which("smdhtool") is None) or (shutil.which("3dsxtool") is None) or (shutil.which("tex3ds") is None):
-		print("Dependencies are missing!")
-		return 
-	
-	directory = str(Path(__file__).resolve().parent)
-	outputTheToml = False
-	if not tomlPath:
-		tomlPath = f"{directory}/default.toml"
-		outputTheToml = True
-	with open(tomlPath, "r") as file:
-		toml = file.read()
-	for key, data in fields.items():
-		if data['inputValue'] == '':
-			print('Field \''+data['displayName']+'\' Not Defined.')
-			return
+    tools = {
+        "smdhtool": find_tool("smdhtool"),
+        "3dsxtool": find_tool("3dsxtool"),
+        "tex3ds": find_tool("tex3ds")
+    }
 
-	if isfile(fields['projectpath']['inputValue']+"/main.lua"):
-		print("<< Main.lua exists. >>")
-	else:
-		print("<< Project Directory does not contain 'main.lua'. >>")
-		return
+    if not all(tools.values()):
+        print("Dependencies are missing!")
+        return
 
-	print('<< Running image conversion. >>')
-	do_convert(search(fields['projectpath']['inputValue']), {"c": '', "mv": False})
+    directory = Path(__file__).resolve().parent
+    outputTheToml = False
 
-	print('<< Compressing project directory. >>')
-	shutil.rmtree("temp/romfs")
-	Path("temp/romfs").mkdir(parents=True, exist_ok=True)
-	copy_directory_contents(fields['romfspath']['inputValue'], directory+"/temp/romfs")
-	create_love_file(fields['projectpath']['inputValue'])
+    tempDir = directory / "temp"
+    romfsDir = tempDir / "romfs"
+    smdhPath = tempDir / "smdh.smdh"
+    outputDir = directory / "output"
 
-	print('<< Bundling Project >>')
-	tempRomfsPath = str(Path(f"{directory}/temp/romfs"))
-	smdhPath = str(Path(f"{directory}/temp/smdh.smdh"))
-	o3dsxPath = str(Path(f"{directory}/output/{fields['projectname']['inputValue']}_{fields['projectversion']['inputValue']}.3dsx"))
+    tempDir.mkdir(parents=True, exist_ok=True)
+    outputDir.mkdir(parents=True, exist_ok=True)
 
-	result = subprocess.run([
-		"smdhtool",
-		"--create",
-		fields["projectname"]["inputValue"], # name
-		fields["description"]["inputValue"], # long description
-		fields["projectauthor"]["inputValue"], # author
-		fields["iconpath"]["inputValue"], # icon
-		smdhPath
-		], capture_output=True, text=True)
-	if result.stderr:
-		print("smdhtool threw an error!")
-		print(f">> {result.stderr}")
-		print("<< Bundling aborted. >>")
-		return
+    if not tomlPath:
+        tomlPath = directory / "default.toml"
+        outputTheToml = True
 
-	result = subprocess.run([
-		"3dsxtool",
-		fields["elfpath"]["inputValue"], # lovepotion.elf
-		o3dsxPath, # output.3dsx
-		f"--smdh={smdhPath}", # input.elf
-		f"--romfs={tempRomfsPath}"
-		], capture_output=True, text=True)
-	if result.stderr:
-		print("3dsxtool threw an error!")
-		print(f">> {result.stderr}")
-		print("<< Bundling aborted. >>")
-		return
+    with open(tomlPath, "r", encoding="utf-8") as file:
+        toml = file.read()
 
-	print('<< Done. >>')
+    for key, data in fields.items():
+        if data['inputValue'] == '':
+            print('Field \''+data['displayName']+'\' Not Defined.')
+            return
 
-	print("<< Updating lovebrew.toml >>")
-	finalToml = tomlkit.parse(toml)
-	finalToml["metadata"]["title"] = fields["projectname"]["inputValue"]
-	finalToml["metadata"]["author"] = fields["projectauthor"]["inputValue"]
-	finalToml["metadata"]["description"] = fields["description"]["inputValue"]
-	finalToml["metadata"]["version"] = fields["projectversion"]["inputValue"]
+    if isfile(fields['projectpath']['inputValue']+"/main.lua"):
+        print("<< Main.lua exists. >>")
+    else:
+        print("<< Project Directory does not contain 'main.lua'. >>")
+        return
 
-	# Write data for LP Packager
-	lpPackagerTable = tomlkit.table()
-	lpPackagerTable.add("projectpath", fields["projectpath"]["inputValue"])
-	lpPackagerTable.add("elfpath", fields["elfpath"]["inputValue"])
-	lpPackagerTable.add("romfspath", fields["romfspath"]["inputValue"])
+    print('<< Running image conversion. >>')
+    do_convert(search(fields['projectpath']['inputValue']), {"c": '', "mv": False}, tools["tex3ds"])
 
-	finalToml["LP_Packager_Data"] = lpPackagerTable
+    print('<< Compressing project directory. >>')
+    shutil.rmtree(romfsDir, ignore_errors=True)
+    romfsDir.mkdir(parents=True, exist_ok=True)
+    copy_directory_contents(fields['romfspath']['inputValue'], str(romfsDir))
+    create_love_file(fields['projectpath']['inputValue'])
 
-	finalToml = tomlkit.dumps(finalToml)
+    print('<< Bundling Project >>')
+    tempRomfsPath = str(romfsDir)
+    smdhPath = str(smdhPath)
+    o3dsxPath = str(outputDir / f"{fields['projectname']['inputValue']}_{fields['projectversion']['inputValue']}.3dsx")
 
-	if outputTheToml:
-		Path(f"{directory}/output/lovebrew.toml").write_text(finalToml, encoding="utf-8")
-	else:
-		Path(tomlPath).write_text(finalToml, encoding="utf-8")
-	print("Done! Find your output 3dsx here:")
-	print(o3dsxPath)
+    result = subprocess.run([
+        tools["smdhtool"],
+        "--create",
+        fields["projectname"]["inputValue"], # name
+        fields["description"]["inputValue"], # long description
+        fields["projectauthor"]["inputValue"], # author
+        fields["iconpath"]["inputValue"], # icon
+        smdhPath
+        ], capture_output=True, text=True)
+
+    if result.returncode != 0:
+        print("smdhtool threw an error!")
+        print(f">> {result.stderr}")
+        print("<< Bundling aborted. >>")
+        return
+
+    result = subprocess.run([
+        tools["3dsxtool"],
+        fields["elfpath"]["inputValue"], # lovepotion.elf
+        o3dsxPath, # output.3dsx
+        f"--smdh={smdhPath}", # input.elf
+        f"--romfs={tempRomfsPath}"
+        ], capture_output=True, text=True)
+
+    if result.returncode != 0:
+        print("3dsxtool threw an error!")
+        print(f">> {result.stderr}")
+        print("<< Bundling aborted. >>")
+        return
+
+    print('<< Done. >>')
+
+    print("<< Updating lovebrew.toml >>")
+    finalToml = tomlkit.parse(toml)
+    finalToml["metadata"]["title"] = fields["projectname"]["inputValue"]
+    finalToml["metadata"]["author"] = fields["projectauthor"]["inputValue"]
+    finalToml["metadata"]["description"] = fields["description"]["inputValue"]
+    finalToml["metadata"]["version"] = fields["projectversion"]["inputValue"]
+
+    # Write data for LP Packager
+    lpPackagerTable = tomlkit.table()
+    lpPackagerTable.add("projectpath", fields["projectpath"]["inputValue"])
+    lpPackagerTable.add("elfpath", fields["elfpath"]["inputValue"])
+    lpPackagerTable.add("romfspath", fields["romfspath"]["inputValue"])
+
+    finalToml["LP_Packager_Data"] = lpPackagerTable
+
+    finalToml = tomlkit.dumps(finalToml)
+
+    if outputTheToml:
+        Path(outputDir / "lovebrew.toml").write_text(finalToml, encoding="utf-8")
+    else:
+        Path(tomlPath).write_text(finalToml, encoding="utf-8")
+
+    print("Done! Find your output 3dsx here:")
+    print(o3dsxPath)

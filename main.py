@@ -13,6 +13,9 @@ from tkinter.scrolledtext import ScrolledText
 import tomlkit
 import shutil
 
+import os
+from pathlib import Path
+
 root = tk.Tk()
 root.title("Lovepotion Packager")
 root.resizable(False, False)
@@ -229,12 +232,49 @@ sys.stderr = ConsoleRedirector(console)
 
 console.pack()
 
-if shutil.which("3dsxtool") is None:
-	print("Missing '3dsxtool'! Install it!")
-if shutil.which("smdhtool") is None:
-	print("Missing 'smdhtool'! Install it!")
-if shutil.which("tex3ds") is None:
-	print("Missing 'tex3ds'! Install it!")
+def find_tool(tool):
+    # 1. Search PATH
+    found = shutil.which(tool)
+    if found:
+        return found
+
+    # Windows executable extension
+    names = [tool]
+    if os.name == "nt":
+        names.append(tool + ".exe")
+
+    # 2. Search devkitPro
+    devkitpro = str(Path("/devkitPro"))
+
+    if devkitpro:
+        root = Path(devkitpro)
+
+        possible_dirs = [
+            root / "tools" / "bin",
+            root / "msys2" / "usr" / "bin",
+        ]
+
+        for directory in possible_dirs:
+            for name in names:
+                candidate = directory / name
+
+                if candidate.is_file():
+                    return str(candidate)
+
+    # 3. Not found
+    return None
+
+smdhtool = find_tool("smdhtool")
+tex3ds = find_tool("tex3ds")
+tool3dsx = find_tool("3dsxtool")
+
+if not smdhtool:
+    print("'smdhtool' is missing!\nInstall it or add it to PATH!")
+if not tex3ds:
+    print("'tex3ds' is missing!\nInstall it or add it to PATH!")
+if not tool3dsx:
+    print("'3dsxtool' is missing!\nInstall it or add it to PATH!")
+
 
 root.mainloop()
 
