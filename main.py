@@ -1,11 +1,17 @@
+import importlib.util
+if importlib.util.find_spec("tkinter") is None:
+	print("Install the library 'tkinter'.")
+if importlib.util.find_spec("tomlkit") is None:
+	print("Install the library 'tomlkit'.")
+
 import tkinter as tk
 import sys
 from tkinter import ttk
 from tkinter import filedialog as fd
 from tkinter.scrolledtext import ScrolledText
-from PIL import Image
 
 import tomlkit
+import shutil
 
 root = tk.Tk()
 root.title("Lovepotion Packager")
@@ -66,12 +72,6 @@ def fileSelect(bundleField, textEntryField, fileType):
 		title="Select a file",
 		filetypes=[(fileType+" files", fileType)]
 	)
-	if file_path and fileType=="*.png":
-		with Image.open(file_path) as img:
-			width, height = img.size	# Returns a (width, height) tuple
-			if width != 48 or height != 48:
-				print("Image must be 48x48 pixels.")
-				return
 
 	if file_path == '':
 		setEntryText(textEntryField, "(Select)", True)
@@ -229,4 +229,12 @@ sys.stderr = ConsoleRedirector(console)
 
 console.pack()
 
+if shutil.which("3dsxtool") is None:
+	print("Missing '3dsxtool'! Install it!")
+if shutil.which("smdhtool") is None:
+	print("Missing 'smdhtool'! Install it!")
+if shutil.which("tex3ds") is None:
+	print("Missing 'tex3ds'! Install it!")
+
 root.mainloop()
+

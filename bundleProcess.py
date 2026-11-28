@@ -80,32 +80,40 @@ def do_convert(file_list, arg):
 		print("Done.")
 
 def create_love_file(game_directory):
-    temp_dir = Path("temp/romfs")
-    temp_dir.mkdir(parents=True, exist_ok=True)
+	temp_dir = Path("temp/romfs")
+	temp_dir.mkdir(parents=True, exist_ok=True)
 
-    output_path = temp_dir / "game"
+	output_path = temp_dir / "game"
 
-    archive = shutil.make_archive(
-        str(output_path),
-        "zip",
-        root_dir=game_directory
-    )
+	archive = shutil.make_archive(
+		str(output_path),
+		"zip",
+		root_dir=game_directory
+	)
 
-    Path(archive).rename(temp_dir / "game.love")
+	Path(archive).rename(temp_dir / "game.love")
 
 def copy_directory_contents(source, destination):
-    Path(destination).mkdir(parents=True, exist_ok=True)
+	Path(destination).mkdir(parents=True, exist_ok=True)
 
-    for item in Path(source).iterdir():
-        target = Path(destination) / item.name
+	for item in Path(source).iterdir():
+		target = Path(destination) / item.name
 
-        if item.is_dir():
-            shutil.copytree(item, target, dirs_exist_ok=True)
-        else:
-            shutil.copy2(item, target)
+		if item.is_dir():
+			shutil.copytree(item, target, dirs_exist_ok=True)
+		else:
+			shutil.copy2(item, target)
 
 def bundleProcess(fields, tomlPath):
+	if (shutil.which("smdhtool") is None) or (shutil.which("3dsxtool") is None) or (shutil.which("tex3ds") is None):
+		print("Dependencies are missing!")
+		return 
+	
 	directory = str(Path(__file__).resolve().parent)
+	outputTheToml = False
+	if not tomlPath:
+		tomlPath = f"{directory}/default.toml"
+		outputTheToml = True
 	with open(tomlPath, "r") as file:
 		toml = file.read()
 	for key, data in fields.items():
@@ -129,13 +137,9 @@ def bundleProcess(fields, tomlPath):
 	create_love_file(fields['projectpath']['inputValue'])
 
 	print('<< Bundling Project >>')
-	tempRomfsPath = f"{directory}/temp/romfs"
-	smdhPath =f"{directory}/temp/smdh.smdh"
-	o3dsxPath = f"{directory}/output/{fields['projectname']['inputValue']}_{fields['projectversion']['inputValue']}.3dsx"
-
-	print(tempRomfsPath)
-	print(smdhPath)
-	print(o3dsxPath)
+	tempRomfsPath = str(Path(f"{directory}/temp/romfs"))
+	smdhPath = str(Path(f"{directory}/temp/smdh.smdh"))
+	o3dsxPath = str(Path(f"{directory}/output/{fields['projectname']['inputValue']}_{fields['projectversion']['inputValue']}.3dsx"))
 
 	result = subprocess.run([
 		"smdhtool",
@@ -146,8 +150,11 @@ def bundleProcess(fields, tomlPath):
 		fields["iconpath"]["inputValue"], # icon
 		smdhPath
 		], capture_output=True, text=True)
-	print(result.stderr)
-	print(result.stdout)
+	if result.stderr:
+		print("smdhtool threw an error!")
+		print(f">> {result.stderr}")
+		print("<< Bundling aborted. >>")
+		return
 
 	result = subprocess.run([
 		"3dsxtool",
@@ -156,9 +163,12 @@ def bundleProcess(fields, tomlPath):
 		f"--smdh={smdhPath}", # input.elf
 		f"--romfs={tempRomfsPath}"
 		], capture_output=True, text=True)
+	if result.stderr:
+		print("3dsxtool threw an error!")
+		print(f">> {result.stderr}")
+		print("<< Bundling aborted. >>")
+		return
 
-	print(result.stderr)
-	print(result.stdout)
 	print('<< Done. >>')
 
 	print("<< Updating lovebrew.toml >>")
@@ -178,6 +188,9 @@ def bundleProcess(fields, tomlPath):
 
 	finalToml = tomlkit.dumps(finalToml)
 
-	Path(tomlPath).write_text(finalToml, encoding="utf-8")
+	if outputTheToml:
+		Path(f"{directory}/output/lovebrew.toml").write_text(finalToml, encoding="utf-8")
+	else:
+		Path(tomlPath).write_text(finalToml, encoding="utf-8")
 	print("Done! Find your output 3dsx here:")
 	print(o3dsxPath)
